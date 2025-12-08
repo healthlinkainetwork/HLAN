@@ -1,50 +1,13 @@
-"""Core text analysis utilities for the HLAN project."""
-
-from collections import Counter
-from dataclasses import dataclass
-from typing import List
-
-from .text import normalize_whitespace, word_frequencies
+"""Core utilities for the HLAN project."""
 
 
-@dataclass
-class TextSummary:
-    """Lightweight summary of a text payload."""
-
-    total_tokens: int
-    unique_tokens: int
-    top_tokens: List[tuple]
-
-
-def summarize_text(text: str, top: int = 10, stopwords=None) -> TextSummary:
-    """Summarize a text payload using the existing analyzers.
+def hello(name: str = "world") -> str:
+    """Return a friendly greeting.
 
     Args:
-        text: Raw text to analyze.
-        top: Maximum number of most frequent tokens to include in the summary.
-        stopwords: Optional stopwords to remove before counting tokens.
+        name: Name to greet.
 
     Returns:
-        ``TextSummary`` with total token count, number of unique tokens, and the
-        most frequent tokens (token, count) sorted by descending count then
-        alphabetically.
-
-    Raises:
-        ValueError: If ``top`` is negative.
+        Greeting string.
     """
-
-    if top < 0:
-        raise ValueError("top must be non-negative")
-
-    cleaned = normalize_whitespace(text)
-    frequencies = word_frequencies(cleaned, stopwords=stopwords)
-    total = sum(frequencies.values())
-    unique = len(frequencies)
-
-    # Ensure deterministic ordering for equal counts by sorting tokens
-    # alphabetically after descending frequency.
-    counter = Counter(frequencies)
-    ordered = sorted(counter.items(), key=lambda item: (-item[1], item[0]))
-    most_common = ordered[:top] if top else []
-
-    return TextSummary(total_tokens=total, unique_tokens=unique, top_tokens=most_common)
+    return f"Hello, {name}!"

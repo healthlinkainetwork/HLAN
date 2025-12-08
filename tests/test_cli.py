@@ -43,33 +43,3 @@ def test_cli_defaults_to_stdin(monkeypatch):
 def test_cli_rejects_non_positive_top():
     with pytest.raises(SystemExit):
         cli.run(["--top", "0", "text"], stdout=io.StringIO())
-
-
-def test_cli_filters_stopwords_and_supports_ngrams(monkeypatch):
-    stdout = io.StringIO()
-    monkeypatch.setattr("sys.stdin", io.StringIO("one and two and three"))
-
-    cli.run(["--stopword", "and", "--ngrams", "2"], stdout=stdout)
-
-    assert stdout.getvalue().splitlines() == ["one two\t1", "two three\t1"]
-
-
-def test_cli_summary_prefixes_output(monkeypatch):
-    stdout = io.StringIO()
-    monkeypatch.setattr("sys.stdin", io.StringIO("red fish blue fish"))
-
-    cli.run(["--summary", "--top", "1"], stdout=stdout)
-
-    assert stdout.getvalue().splitlines() == [
-        "# Summary",
-        "total\t4",
-        "unique\t3",
-        "top\tfish\t2",
-        "# Frequencies",
-        "fish\t2",
-    ]
-
-
-def test_cli_rejects_non_positive_ngrams():
-    with pytest.raises(SystemExit):
-        cli.run(["--ngrams", "0", "sample"], stdout=io.StringIO())

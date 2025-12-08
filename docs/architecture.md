@@ -6,13 +6,12 @@
 - Pair each feature with tests to keep the project safe to evolve.
 
 ## Current layout
-- `src/hlan/text.py`: normalization, tokenization, stopword filtering, and word/n-gram frequency helpers.
-- `src/hlan/core.py`: text summary wrapper built on the analyzers with stopword support.
-- `src/hlan/cli.py`: console entry point for word, n-gram, and summary analysis with stopword controls.
-- `tests/`: pytest suites validating helpers and CLI behaviors.
-- `.github/workflows/tests.yml`: basic CI to install dependencies and run pytest.
+- `src/hlan/text.py`: normalization, tokenization, and frequency helpers.
+- `src/hlan/core.py`: legacy placeholder kept for now; replace as features land.
+- `tests/`: pytest suites validating helpers.
 
 ## Next steps
-1. Expand analyzers further (e.g., stemming/lemmatization or configurable stopword sources) while keeping dependencies lean.
-2. Consider configurable output formats for the CLI (JSON/CSV) and richer summary reporting.
-3. Harden CI with caching or pinned wheels once the dependency story under restricted networks is clearer.
+1. Add CLI entry point that exposes the text utilities for quick experiments.
+2. Expand analyzers (e.g., n-gram extraction, simple sentiment baselines) while keeping dependencies lean.
+3. Wire continuous integration to run tests once network access for dependencies is available.
+4. Replace the `hello` placeholder with meaningful functionality or remove it once the CLI ships.
