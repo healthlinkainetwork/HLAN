@@ -6,6 +6,10 @@ import pytest
 
 from hlan.text import (
     DEFAULT_STOPWORDS,
+    STOPWORD_PRESETS,
+    fetch_stopwords,
+    filter_stopwords,
+    load_stopword_presets,
     filter_stopwords,
     load_stopwords,
     lemmatize_token,
@@ -115,6 +119,64 @@ def test_load_stopwords_emits_warnings_for_missing_and_empty(tmp_path: Path):
     assert any("contained no files" in message for message in warnings)
 
 
+def test_load_stopword_presets_and_warn_on_unknown():
+    warnings: list[str] = []
+    loaded = load_stopword_presets(
+        ["minimal", "extended", "tech", "finance", "healthcare", "unknown"], warnings=warnings
+    )
+
+    assert "unknown" in warnings[0].lower()
+    assert STOPWORD_PRESETS["minimal"].issubset(loaded)
+    assert STOPWORD_PRESETS["extended"].issubset(loaded)
+    assert STOPWORD_PRESETS["tech"].issubset(loaded)
+    assert STOPWORD_PRESETS["finance"].issubset(loaded)
+    assert STOPWORD_PRESETS["healthcare"].issubset(loaded)
+
+
+def test_fetch_stopwords_supports_file_urls(tmp_path: Path):
+    path = tmp_path / "stop.txt"
+    path.write_text("Alpha\nBravo", encoding="utf-8")
+
+    fetched = fetch_stopwords([path.as_uri()])
+
+    assert fetched == {"alpha", "bravo"}
+
+
+def test_lemmatize_tokens_handles_irregulars_and_plurals():
+    tokens = [
+        "Mice",
+        "stories",
+        "knives",
+        "trains",
+        "data",
+        "people",
+        "indices",
+        "diagnoses",
+        "matrices",
+        "vertices",
+        "securities",
+        "equities",
+        "technologies",
+        "went",
+    ]
+    lemmas = lemmatize_tokens(tokens)
+
+    assert lemmas == [
+        "mouse",
+        "story",
+        "knife",
+        "train",
+        "datum",
+        "person",
+        "index",
+        "diagnosis",
+        "matrix",
+        "vertex",
+        "security",
+        "equity",
+        "technology",
+        "go",
+    ]
 def test_lemmatize_tokens_handles_irregulars_and_plurals():
     tokens = ["Mice", "stories", "knives", "trains"]
     lemmas = lemmatize_tokens(tokens)

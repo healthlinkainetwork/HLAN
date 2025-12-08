@@ -25,7 +25,19 @@ hlan-text --output csv --use-default-stopwords --top 3 --input-file notes.txt
 
 # TSV combining stopwords from disk, stemming, and lemmatization
 hlan-text --output tsv --stopword-file config/stopwords.txt --stem --lemmatize "dogs and women running"
+
+# JSON with preset stopwords and downloadable lists
+hlan-text --output json --stopword-preset extended --stopword-url https://example.com/stop.txt "alpha and beta"
+
+# Domain-specific presets with enforced schemas
+hlan-text --output csv --stopword-preset tech --include-metadata "API service architecture services"
 ```
 
 Structured outputs include summary rows when `--summary` is provided and can
 embed a `metadata` block when `--include-metadata` is set.
+
+### JSON/CSV/TSV schema
+- `summary`: list of objects with `section`, `token`, `count` fields (sections are `summary` or `summary_top`).
+- `frequencies`: list of objects with `section`, `token`, `count` ordered by descending frequency then token.
+- `metadata` (when `--include-metadata` is set): keys include `input`, `ngrams`, `stem`, `lemmatize`, `stopword_count`, `stopword_sources`, `stopword_presets`, `stopword_urls`, `summary`, `top`, `output_format`, `tokens_total`, and `tokens_unique`.
+- CSV/TSV outputs flatten the same structure with a header row `section,token,count` (or tab-delimited), metadata rows prefixed with `meta`, summary rows labeled `summary`/`summary_top`, and frequency rows labeled `frequency`. Field order is enforced to match the schema so downstream parsers can rely on stable columns.

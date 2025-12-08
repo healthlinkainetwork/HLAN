@@ -9,11 +9,33 @@ from typing import Dict, List, TextIO, Tuple
 
 from .text import (
     DEFAULT_STOPWORDS,
+    STOPWORD_PRESETS,
+    fetch_stopwords,
+    lemmatize_token,
+    load_stopword_presets,
     lemmatize_token,
     load_stopwords,
     ngram_frequencies,
     stem_token,
     word_frequencies,
+)
+
+
+SCHEMA_FIELDS: Tuple[str, str, str] = ("section", "token", "count")
+METADATA_FIELDS: Tuple[str, ...] = (
+    "input",
+    "ngrams",
+    "stem",
+    "lemmatize",
+    "stopword_count",
+    "stopword_sources",
+    "stopword_presets",
+    "stopword_urls",
+    "summary",
+    "top",
+    "output_format",
+    "tokens_total",
+    "tokens_unique",
 )
 from typing import List, TextIO, Tuple
 
@@ -73,6 +95,19 @@ def build_parser() -> argparse.ArgumentParser:
         help="path to a directory of stopword files (non-recursive); can be repeated",
     )
     parser.add_argument(
+        "--stopword-preset",
+        action="append",
+        choices=sorted(STOPWORD_PRESETS.keys()),
+        default=None,
+        help="choose a built-in stopword preset; can be repeated",
+    )
+    parser.add_argument(
+        "--stopword-url",
+        action="append",
+        default=None,
+        help="URL containing newline-delimited stopwords; can be repeated",
+    )
+    parser.add_argument(
         "--use-default-stopwords",
         action="store_true",
         help="apply a small built-in set of common stopwords",
@@ -97,6 +132,18 @@ def build_parser() -> argparse.ArgumentParser:
         "--include-metadata",
         action="store_true",
         help="include input/options metadata in JSON/CSV/TSV outputs",
+    )
+    parser.add_argument(
+        "-q",
+        "--quiet",
+        action="store_true",
+        help="suppress non-critical warnings (e.g., missing stopword files)",
+    )
+    parser.add_argument(
+        "-v",
+        "--verbose",
+        action="store_true",
+        help="emit extra context (metadata) to stderr for debugging",
     )
     return parser
 
@@ -130,6 +177,9 @@ def _collect_stopwords(args: argparse.Namespace) -> Tuple[set[str], List[str], L
     if args.use_default_stopwords:
         stopwords.update(DEFAULT_STOPWORDS)
         sources.append("default")
+    if args.stopword_preset:
+        stopwords.update(load_stopword_presets(args.stopword_preset, warnings=warnings))
+        sources.extend(f"preset:{preset}" for preset in args.stopword_preset)
     if args.stopword:
         stopwords.update(word.lower() for word in args.stopword)
         sources.append("inline")
@@ -139,6 +189,9 @@ def _collect_stopwords(args: argparse.Namespace) -> Tuple[set[str], List[str], L
     if args.stopword_dir:
         stopwords.update(load_stopwords(args.stopword_dir, warnings=warnings))
         sources.extend(f"dir:{path}" for path in args.stopword_dir)
+    if args.stopword_url:
+        stopwords.update(fetch_stopwords(args.stopword_url, warnings=warnings))
+        sources.extend(f"url:{url}" for url in args.stopword_url)
 
     return stopwords, warnings, sources
 
@@ -254,12 +307,15 @@ def _build_metadata(
         "lemmatize": bool(args.lemmatize),
         "stopword_count": len(stopwords),
         "stopword_sources": stopword_sources,
+        "stopword_presets": args.stopword_preset or [],
+        "stopword_urls": args.stopword_url or [],
         "summary": bool(args.summary),
         "top": args.top,
         "output_format": args.output,
         "tokens_total": sum(frequencies.values()),
         "tokens_unique": len(frequencies),
     }
+    return {field: metadata_values[field] for field in METADATA_FIELDS}
 
 
 def run(

@@ -54,6 +54,162 @@ DEFAULT_STOPWORDS = {
     "with",
 }
 
+STOPWORD_PRESETS: dict[str, set[str]] = {
+    "minimal": DEFAULT_STOPWORDS,
+    "extended": DEFAULT_STOPWORDS
+    | {
+        "about",
+        "after",
+        "again",
+        "all",
+        "also",
+        "any",
+        "because",
+        "could",
+        "did",
+        "do",
+        "does",
+        "down",
+        "even",
+        "every",
+        "had",
+        "has",
+        "have",
+        "her",
+        "his",
+        "just",
+        "like",
+        "more",
+        "most",
+        "one",
+        "only",
+        "other",
+        "our",
+        "out",
+        "over",
+        "said",
+        "she",
+        "some",
+        "than",
+        "their",
+        "them",
+        "there",
+        "they",
+        "two",
+        "under",
+        "up",
+        "us",
+        "very",
+        "we",
+        "were",
+        "what",
+        "when",
+        "where",
+        "which",
+        "who",
+        "you",
+        "your",
+    },
+    "tech": DEFAULT_STOPWORDS
+    | {
+        "api",
+        "application",
+        "applications",
+        "code",
+        "data",
+        "database",
+        "dev",
+        "developer",
+        "developers",
+        "development",
+        "endpoint",
+        "feature",
+        "features",
+        "http",
+        "https",
+        "request",
+        "requests",
+        "response",
+        "service",
+        "services",
+        "software",
+        "system",
+        "systems",
+        "tool",
+        "tools",
+    },
+    "finance": DEFAULT_STOPWORDS
+    | {
+        "account",
+        "accounts",
+        "agreement",
+        "agreements",
+        "asset",
+        "assets",
+        "bank",
+        "banks",
+        "capital",
+        "cash",
+        "compliance",
+        "credit",
+        "currency",
+        "debt",
+        "deposit",
+        "deposits",
+        "equity",
+        "equities",
+        "finance",
+        "financial",
+        "fund",
+        "funds",
+        "investment",
+        "investments",
+        "loan",
+        "loans",
+        "market",
+        "markets",
+        "payment",
+        "payments",
+        "portfolio",
+        "portfolios",
+        "risk",
+        "securities",
+        "security",
+        "stock",
+        "stocks",
+        "trade",
+        "trades",
+        "trading",
+        "transaction",
+        "transactions",
+    },
+    "healthcare": DEFAULT_STOPWORDS
+    | {
+        "appointment",
+        "care",
+        "clinical",
+        "doctor",
+        "doctors",
+        "health",
+        "hospital",
+        "hospitals",
+        "insurance",
+        "medical",
+        "medicine",
+        "nurse",
+        "nurses",
+        "patient",
+        "patients",
+        "prescription",
+        "provider",
+        "providers",
+        "treatment",
+        "treatments",
+        "visit",
+        "visits",
+    },
+}
+
 
 _STEM_SUFFIXES = (
     "ing",
@@ -78,6 +234,24 @@ _LEMMA_EXCEPTIONS = {
     "wives": "wife",
     "leaves": "leaf",
     "lives": "life",
+    "indices": "index",
+    "indexes": "index",
+    "data": "datum",
+    "analyses": "analysis",
+    "criteria": "criterion",
+    "phenomena": "phenomenon",
+    "people": "person",
+    "stories": "story",
+    "diagnoses": "diagnosis",
+    "matrices": "matrix",
+    "vertices": "vertex",
+    "bacteria": "bacterium",
+    "media": "medium",
+    "securities": "security",
+    "equities": "equity",
+    "technologies": "technology",
+    "went": "go",
+    "gone": "go",
 }
 
 
@@ -119,6 +293,26 @@ def filter_stopwords(tokens: Sequence[str], stopwords: Iterable[str] | None = No
     return [token for token in tokens if token.lower() not in stopword_set]
 
 
+def load_stopword_presets(names: Sequence[str], warnings: List[str] | None = None) -> Set[str]:
+    """Return the union of built-in stopword presets.
+
+    Unknown names are ignored with a warning so the caller can surface feedback
+    without interrupting execution.
+    """
+
+    warnings = warnings if warnings is not None else []
+    collected: set[str] = set()
+
+    for name in names:
+        preset = STOPWORD_PRESETS.get(name)
+        if preset is None:
+            warnings.append(f"Unknown stopword preset '{name}' was ignored.")
+            continue
+        collected.update(preset)
+
+    return collected
+
+
 def load_stopwords(paths: Sequence[str | Path], warnings: List[str] | None = None) -> Set[str]:
     """Load stopwords from files or directories.
 
@@ -150,6 +344,33 @@ def load_stopwords(paths: Sequence[str | Path], warnings: List[str] | None = Non
             collected.update(words)
         else:
             warnings.append(f"Stopword path '{path}' is not a file or directory; skipping.")
+
+    return collected
+
+
+def fetch_stopwords(urls: Sequence[str], warnings: List[str] | None = None) -> Set[str]:
+    """Fetch stopword lists from URLs.
+
+    The URLs are expected to return newline-delimited stopwords. Failures add a
+    warning and continue so CLI users see feedback but still receive results
+    from other sources.
+    """
+
+    warnings = warnings if warnings is not None else []
+    collected: set[str] = set()
+
+    for url in urls:
+        try:
+            with request.urlopen(url, timeout=5) as response:  # nosec B310
+                content = response.read().decode("utf-8")
+        except Exception as exc:  # pragma: no cover - exercised via tests
+            warnings.append(f"Failed to fetch stopwords from '{url}': {exc}")
+            continue
+
+        words = {line.strip().lower() for line in content.splitlines() if line.strip()}
+        if not words:
+            warnings.append(f"Stopword URL '{url}' returned no content; skipping.")
+        collected.update(words)
 
     return collected
 

@@ -18,6 +18,11 @@
 - Consider publishing pre-built wheels to an internal index for fully offline runners.
 
 ## Next steps
+1. Add optional caching for fetched stopword URLs along with validation of refresh intervals or ETags where available.
+2. Explore TF/IDF-style weighting or stopword-aware normalization to complement the raw frequency outputs.
+3. Provide configuration files or environment variable defaults so repeated CLI runs can share common option sets.
+4. Profile the analyzers on larger corpora (beyond the sample benchmark) and target any hotspots surfaced.
+5. Investigate light multilingual support (language-tagged stopwords/lemmatizers) while keeping dependencies minimal.
 1. Add schema documentation (and possibly validation) for JSON/CSV/TSV metadata outputs to keep integrations stable.
 2. Expand lemmatization coverage with more irregular nouns/verbs while preserving the lightweight dependency footprint.
 3. Consider configurable stopword presets or bundles for common domains (tech, finance, healthcare) without adding heavy packages.
