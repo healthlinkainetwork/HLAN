@@ -13,6 +13,7 @@ from .text import (
     fetch_stopwords,
     lemmatize_token,
     load_stopword_presets,
+    lemmatize_token,
     load_stopwords,
     ngram_frequencies,
     stem_token,
@@ -36,6 +37,9 @@ METADATA_FIELDS: Tuple[str, ...] = (
     "tokens_total",
     "tokens_unique",
 )
+from typing import List, TextIO, Tuple
+
+from .text import word_frequencies
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -150,6 +154,15 @@ def _load_text(args: argparse.Namespace, stdin: TextIO) -> Tuple[str, str]:
     if args.text is not None:
         return args.text, "argument"
     return stdin.read(), "stdin"
+    return parser
+
+
+def _load_text(args: argparse.Namespace, stdin: TextIO) -> str:
+    if args.input_file:
+        return args.input_file.read_text(encoding="utf-8")
+    if args.text is not None:
+        return args.text
+    return stdin.read()
 
 
 def _sorted_frequencies(freqs: dict[str, int]) -> List[Tuple[str, int]]:
@@ -234,9 +247,9 @@ def _print_summary(freqs: Dict[str, int], top: int | None, stdout: TextIO) -> No
 
 
 def _emit_table(rows: List[Tuple[str, str, str]], stdout: TextIO, delimiter: str) -> None:
-    print(delimiter.join(SCHEMA_FIELDS), file=stdout)
+    print(f"section{delimiter}token{delimiter}count", file=stdout)
     for section, token, value in rows:
-        print(delimiter.join((section, token, value)), file=stdout)
+        print(f"{section}{delimiter}{token}{delimiter}{value}", file=stdout)
 
 
 def _emit_json(
@@ -248,11 +261,11 @@ def _emit_json(
     import json
 
     summary = [
-        {SCHEMA_FIELDS[0]: section, SCHEMA_FIELDS[1]: token, SCHEMA_FIELDS[2]: count}
+        {"section": section, "token": token, "count": count}
         for section, token, count in summary_rows
     ]
     freqs = [
-        {SCHEMA_FIELDS[0]: section, SCHEMA_FIELDS[1]: token, SCHEMA_FIELDS[2]: count}
+        {"section": section, "token": token, "count": count}
         for section, token, count in frequency_rows
     ]
 
@@ -265,7 +278,7 @@ def _emit_json(
 
 
 def _metadata_rows(metadata: Dict[str, object]) -> List[Tuple[str, str, str]]:
-    return [("meta", key, str(metadata[key])) for key in METADATA_FIELDS]
+    return [("meta", key, str(value)) for key, value in metadata.items()]
 
 
 def _format_summary_rows(rows: List[Tuple[str, str, int]]) -> List[Tuple[str, str, str]]:
@@ -287,7 +300,7 @@ def _build_metadata(
     text_source: str,
     frequencies: Dict[str, int],
 ) -> Dict[str, object]:
-    metadata_values: Dict[str, object] = {
+    return {
         "input": text_source,
         "ngrams": args.ngrams,
         "stem": bool(args.stem),
@@ -327,12 +340,14 @@ def run(
 
     text, text_source = _load_text(args, stdin)
     stopwords, stopword_warnings, stopword_sources = _collect_stopwords(args)
-    if not args.quiet:
-        for warning in stopword_warnings:
-            print(f"warning: {warning}", file=stderr)
+    for warning in stopword_warnings:
+        print(f"warning: {warning}", file=stderr)
 
     raw_frequencies = _compute_frequencies(text, args, stopwords)
     frequencies = _sorted_frequencies(raw_frequencies)
+
+    text = _load_text(args, stdin)
+    frequencies = _sorted_frequencies(word_frequencies(text))
 
     if args.top:
         frequencies = frequencies[: args.top]
@@ -343,23 +358,15 @@ def run(
 
     frequency_rows = _frequency_rows(frequencies)
     metadata = None
-    if args.include_metadata:
+    if args.include_metadata and args.output != "text":
         metadata = _build_metadata(args, stopwords, stopword_sources, text_source, raw_frequencies)
-        if args.output == "text" and not args.quiet:
-            print(
-                "warning: metadata is only attached to JSON/CSV/TSV outputs; text output will omit it",
-                file=stderr,
-            )
-
-    if args.verbose and metadata:
-        print(f"metadata: {metadata}", file=stderr)
 
     if args.output == "json":
-        _emit_json(summary_rows, frequency_rows, metadata if args.include_metadata else None, stdout)
+        _emit_json(summary_rows, frequency_rows, metadata, stdout)
     elif args.output in {"csv", "tsv"}:
         delimiter = "," if args.output == "csv" else "\t"
         table_rows: List[Tuple[str, str, str]] = []
-        if metadata and args.include_metadata:
+        if metadata:
             table_rows.extend(_metadata_rows(metadata))
         table_rows.extend(_format_summary_rows(summary_rows))
         table_rows.extend(_format_frequency_rows(frequency_rows))
@@ -369,6 +376,8 @@ def run(
             _print_summary(raw_frequencies, args.top, stdout)
         for word, count in frequencies:
             print(f"{word}\t{count}", file=stdout)
+    for word, count in frequencies:
+        print(f"{word}\t{count}", file=stdout)
 
 
 def main() -> None:

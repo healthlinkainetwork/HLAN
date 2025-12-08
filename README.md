@@ -8,6 +8,9 @@ Starter scaffold for the HLAN project.
 - `text.py`: text normalization, tokenization, stopword filtering (including loaders for files/directories with warnings), lightweight stemming/lemmatization, and word/n-gram frequency helpers.
 - `tests/`: automated tests using pytest.
 - `docs/`: project documentation and planning notes.
+  - `core.py`: simple example function to ensure the toolchain works.
+- `tests/`: automated tests using pytest.
+- `docs/`: place project documentation and planning notes here.
 
 ## Getting started (step-by-step)
 1. **Create a virtual environment**
@@ -28,6 +31,12 @@ Starter scaffold for the HLAN project.
 3. **Run the test suite to verify the setup**
    ```bash
    python -m pytest
+   ```bash
+   pip install -e .[dev]
+   ```
+3. **Run the test suite to verify the setup**
+   ```bash
+   pytest
    ```
 4. **Begin development**
    - Add modules under `src/hlan/`.
@@ -45,6 +54,10 @@ Starter scaffold for the HLAN project.
 - `ngram_frequencies(text, n, stopwords=None, stemmer=None, lemmatizer=None)`: generate n-gram counts after optional stopword filtering and stemming/lemmatization.
 - `summarize_text(text, top=N, stopwords=None, stemmer=None, lemmatizer=None)`: quick counts of total, unique, and top tokens.
 - CLI: `hlan-text` console script for quick frequency checks, summaries, n-grams, stemming/lemmatization, stopword management (presets, URLs, files/dirs), quiet/verbose control, and multiple output formats (text, TSV/CSV, JSON with optional metadata).
+- `word_frequencies(text, stopwords=None, stemmer=None, lemmatizer=None)`: token frequency counts with optional stopword removal and stemming/lemmatization.
+- `ngram_frequencies(text, n, stopwords=None, stemmer=None, lemmatizer=None)`: generate n-gram counts after optional stopword filtering and stemming/lemmatization.
+- `summarize_text(text, top=N, stopwords=None, stemmer=None, lemmatizer=None)`: quick counts of total, unique, and top tokens.
+- CLI: `hlan-text` console script for quick frequency checks, summaries, n-grams, stemming/lemmatization, stopword management, and multiple output formats (text, TSV/CSV, JSON with optional metadata).
 
 ### CLI usage
 The console entry point becomes available after installing the package (for
@@ -82,3 +95,15 @@ hlan-text --stopword-preset tech --output json --include-metadata "API service a
 - Provide configuration files or environment variable support to reuse complex CLI option sets.
 - Profile and optimize n-gram generation for larger corpora beyond the sample benchmark.
 - Add language-aware stopword/lemmatization hooks while keeping the dependency footprint low.
+```
+
+## Next steps
+- Explore configurable stopword presets and downloadable lists for common domains.
+- Add schema docs and stricter validation for JSON/CSV/TSV outputs (field types, ordering guarantees).
+- Expand lemmatization coverage with more irregulars while keeping dependencies minimal.
+- Introduce optional quiet/verbose flags to manage warning visibility in scripts.
+- Add performance benchmarks for tokenization/analysis on larger corpora to guide future optimizations.
+## Next steps
+- Replace the placeholder `hello` helper with real functionality.
+- Add documentation in `docs/` describing goals, architecture, and requirements.
+- Set up continuous integration once the project scope is clearer.

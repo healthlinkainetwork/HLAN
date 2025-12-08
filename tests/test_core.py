@@ -46,3 +46,14 @@ def test_summarize_text_supports_lemmatization():
     summary = summarize_text("men and women", lemmatizer=lemmatize_token)
 
     assert ("man", 1) in summary.top_tokens
+"""Basic tests for the core utilities."""
+
+from hlan.core import hello
+
+
+def test_hello_default():
+    assert hello() == "Hello, world!"
+
+
+def test_hello_custom_name():
+    assert hello("Developer") == "Hello, Developer!"

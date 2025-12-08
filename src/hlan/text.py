@@ -10,15 +10,14 @@ import re
 from collections import Counter
 from pathlib import Path
 from typing import Callable, Dict, Iterable, List, Sequence, Set
-
-from urllib import request
+from typing import Dict, List
 
 
 _WHITESPACE_RE = re.compile(r"\s+")
 _WORD_RE = re.compile(r"[\w']+")
 
-# Small built-in sets of common English stopwords to avoid pulling in external
-# dependencies for now. The presets can be expanded as needs become clearer.
+# Small built-in set of common English stopwords to avoid pulling in external
+# dependencies for now. The list can be expanded as needs become clearer.
 DEFAULT_STOPWORDS = {
     "a",
     "an",
@@ -457,6 +456,7 @@ def word_frequencies(
     stemmer: Callable[[str], str] | None = None,
     lemmatizer: Callable[[str], str] | None = None,
 ) -> Dict[str, int]:
+def word_frequencies(text: str) -> Dict[str, int]:
     """Calculate word frequencies for the supplied text.
 
     Args:
@@ -524,3 +524,4 @@ def ngram_frequencies(
     transformed = lemmatize_tokens(stemmed, lemmatizer) if lemmatizer else stemmed
     grams = ngram_tokens(transformed, n)
     return dict(Counter(grams))
+    return dict(Counter(tokens))
