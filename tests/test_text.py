@@ -1,5 +1,23 @@
 """Tests for text utilities."""
 
+from pathlib import Path
+
+import pytest
+
+from hlan.text import (
+    DEFAULT_STOPWORDS,
+    filter_stopwords,
+    load_stopwords,
+    lemmatize_token,
+    lemmatize_tokens,
+    ngram_frequencies,
+    ngram_tokens,
+    normalize_whitespace,
+    stem_token,
+    stem_tokens,
+    tokenize_words,
+    word_frequencies,
+)
 import pytest
 
 from hlan.text import normalize_whitespace, tokenize_words, word_frequencies
@@ -25,3 +43,87 @@ def test_tokenize_words_lowercases_and_strips_punctuation():
 def test_word_frequencies_counts_tokens():
     text = "Repeat repeat repeat, and count count!"
     assert word_frequencies(text) == {"repeat": 3, "and": 1, "count": 2}
+
+
+def test_word_frequencies_with_stopwords():
+    text = "This is a tiny example of stopword filtering"
+    freqs = word_frequencies(text, stopwords=DEFAULT_STOPWORDS)
+
+    assert freqs == {"tiny": 1, "example": 1, "stopword": 1, "filtering": 1}
+
+
+def test_ngram_generation_and_counts():
+    text = "a b c d"
+    grams = ngram_tokens(["a", "b", "c", "d"], 2)
+    assert grams == ["a b", "b c", "c d"]
+
+    freqs = ngram_frequencies(text, n=3)
+    assert freqs == {"a b c": 1, "b c d": 1}
+
+
+def test_filter_stopwords_strips_matches_case_insensitively():
+    tokens = ["Keep", "this", "and", "That"]
+    cleaned = filter_stopwords(tokens, stopwords={"and", "that"})
+
+    assert cleaned == ["Keep", "this"]
+
+
+def test_load_stopwords_reads_files_and_directories(tmp_path: Path):
+    file_one = tmp_path / "one.txt"
+    file_one.write_text("Alpha\nbeta", encoding="utf-8")
+    nested_dir = tmp_path / "custom"
+    nested_dir.mkdir()
+    (nested_dir / "more.txt").write_text("Gamma\nBeta\n", encoding="utf-8")
+
+    loaded = load_stopwords([file_one, nested_dir])
+
+    assert loaded == {"alpha", "beta", "gamma"}
+
+
+def test_word_frequencies_can_stem_tokens():
+    text = "running runner runs"
+    freqs = word_frequencies(text, stemmer=stem_token)
+
+    assert freqs == {"run": 2, "runner": 1}
+
+
+def test_stem_tokens_accepts_custom_stemmer():
+    tokens = ["tested", "testing"]
+    custom = lambda token: token[:-1]  # noqa: E731
+
+    assert stem_tokens(tokens, stemmer=custom) == ["teste", "testin"]
+
+
+def test_ngram_requires_positive_size():
+    with pytest.raises(ValueError):
+        ngram_tokens(["alpha"], 0)
+
+
+def test_load_stopwords_emits_warnings_for_missing_and_empty(tmp_path: Path):
+    missing = tmp_path / "missing.txt"
+    empty_file = tmp_path / "empty.txt"
+    empty_file.write_text("\n\n", encoding="utf-8")
+    stopword_dir = tmp_path / "dir"
+    stopword_dir.mkdir()
+
+    warnings: list[str] = []
+    loaded = load_stopwords([missing, empty_file, stopword_dir], warnings=warnings)
+
+    assert loaded == set()
+    assert "does not exist" in warnings[0]
+    assert any("empty" in message for message in warnings)
+    assert any("contained no files" in message for message in warnings)
+
+
+def test_lemmatize_tokens_handles_irregulars_and_plurals():
+    tokens = ["Mice", "stories", "knives", "trains"]
+    lemmas = lemmatize_tokens(tokens)
+
+    assert lemmas == ["mouse", "story", "knife", "train"]
+
+
+def test_word_frequencies_supports_lemmatization():
+    text = "Geese geese were flying"
+    freqs = word_frequencies(text, lemmatizer=lemmatize_token)
+
+    assert freqs == {"goose": 2, "were": 1, "flying": 1}
