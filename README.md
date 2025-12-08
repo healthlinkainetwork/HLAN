@@ -8,6 +8,9 @@ Starter scaffold for the HLAN project.
 - `text.py`: text normalization, tokenization, stopword filtering (including loaders for files/directories with warnings), lightweight stemming/lemmatization, and word/n-gram frequency helpers.
 - `tests/`: automated tests using pytest.
 - `docs/`: project documentation and planning notes.
+  - `core.py`: simple example function to ensure the toolchain works.
+- `tests/`: automated tests using pytest.
+- `docs/`: place project documentation and planning notes here.
 
 ## Getting started (step-by-step)
 1. **Create a virtual environment**
@@ -28,6 +31,12 @@ Starter scaffold for the HLAN project.
 3. **Run the test suite to verify the setup**
    ```bash
    python -m pytest
+   ```bash
+   pip install -e .[dev]
+   ```
+3. **Run the test suite to verify the setup**
+   ```bash
+   pytest
    ```
 4. **Begin development**
    - Add modules under `src/hlan/`.
@@ -77,3 +86,7 @@ hlan-text --stem --lemmatize --output tsv "men and women running"
 - Expand lemmatization coverage with more irregulars while keeping dependencies minimal.
 - Introduce optional quiet/verbose flags to manage warning visibility in scripts.
 - Add performance benchmarks for tokenization/analysis on larger corpora to guide future optimizations.
+## Next steps
+- Replace the placeholder `hello` helper with real functionality.
+- Add documentation in `docs/` describing goals, architecture, and requirements.
+- Set up continuous integration once the project scope is clearer.

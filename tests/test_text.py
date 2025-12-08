@@ -18,6 +18,9 @@ from hlan.text import (
     tokenize_words,
     word_frequencies,
 )
+import pytest
+
+from hlan.text import normalize_whitespace, tokenize_words, word_frequencies
 
 
 @pytest.mark.parametrize(

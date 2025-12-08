@@ -15,6 +15,9 @@ from .text import (
     stem_token,
     word_frequencies,
 )
+from typing import List, TextIO, Tuple
+
+from .text import word_frequencies
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -104,6 +107,15 @@ def _load_text(args: argparse.Namespace, stdin: TextIO) -> Tuple[str, str]:
     if args.text is not None:
         return args.text, "argument"
     return stdin.read(), "stdin"
+    return parser
+
+
+def _load_text(args: argparse.Namespace, stdin: TextIO) -> str:
+    if args.input_file:
+        return args.input_file.read_text(encoding="utf-8")
+    if args.text is not None:
+        return args.text
+    return stdin.read()
 
 
 def _sorted_frequencies(freqs: dict[str, int]) -> List[Tuple[str, int]]:
@@ -278,6 +290,9 @@ def run(
     raw_frequencies = _compute_frequencies(text, args, stopwords)
     frequencies = _sorted_frequencies(raw_frequencies)
 
+    text = _load_text(args, stdin)
+    frequencies = _sorted_frequencies(word_frequencies(text))
+
     if args.top:
         frequencies = frequencies[: args.top]
 
@@ -305,6 +320,8 @@ def run(
             _print_summary(raw_frequencies, args.top, stdout)
         for word, count in frequencies:
             print(f"{word}\t{count}", file=stdout)
+    for word, count in frequencies:
+        print(f"{word}\t{count}", file=stdout)
 
 
 def main() -> None:

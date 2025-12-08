@@ -33,3 +33,5 @@ __all__ = [
     "tokenize_words",
     "word_frequencies",
 ]
+__all__ = ["__version__"]
+__version__ = "0.1.0"
