@@ -17,6 +17,7 @@ from hlan.text import (
     ngram_frequencies,
     ngram_tokens,
     normalize_whitespace,
+    stream_frequencies,
     stem_token,
     stem_tokens,
     tokenize_words,
@@ -189,3 +190,111 @@ def test_word_frequencies_supports_lemmatization():
     freqs = word_frequencies(text, lemmatizer=lemmatize_token)
 
     assert freqs == {"goose": 2, "were": 1, "flying": 1}
+
+
+def test_fetch_stopwords_uses_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    calls: list[str] = []
+
+    def fake_urlopen(url: str, timeout: int = 5):  # noqa: ANN001
+        calls.append(url)
+
+        class DummyResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self):  # noqa: ANN001
+                return b"Alpha\nBeta"
+
+        return DummyResponse()
+
+    monkeypatch.setattr("hlan.text.request.urlopen", fake_urlopen)
+
+    cache_dir = tmp_path / "cache"
+    first = fetch_stopwords(["http://example.com/stop.txt"], cache_dir=cache_dir)
+    second = fetch_stopwords(["http://example.com/stop.txt"], cache_dir=cache_dir)
+
+    assert calls == ["http://example.com/stop.txt"]
+    assert first == {"alpha", "beta"} and second == first
+
+
+def test_fetch_stopwords_refreshes_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    responses = [b"one", b"two"]
+
+    def fake_urlopen(url: str, timeout: int = 5):  # noqa: ANN001
+        payload = responses.pop(0)
+
+        class DummyResponse:
+            def __init__(self, data: bytes):
+                self.data = data
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self):  # noqa: ANN001
+                return self.data
+
+        return DummyResponse(payload)
+
+    monkeypatch.setattr("hlan.text.request.urlopen", fake_urlopen)
+
+    cache_dir = tmp_path / "cache"
+    initial = fetch_stopwords(["http://example.com/p.txt"], cache_dir=cache_dir)
+    refreshed = fetch_stopwords(
+        ["http://example.com/p.txt"], cache_dir=cache_dir, refresh_cache=True
+    )
+
+    assert initial == {"one"}
+    assert refreshed == {"two"}
+
+
+def test_fetch_stopwords_falls_back_to_cache_on_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    cache_dir = tmp_path / "cache"
+
+    def fake_urlopen(url: str, timeout: int = 5):  # noqa: ANN001
+        raise TimeoutError("boom")
+
+    monkeypatch.setattr("hlan.text.request.urlopen", fake_urlopen)
+
+    from hlan import text as text_module
+
+    cached_path = text_module._cache_path_for_url("http://example.com/seed", cache_dir)
+    cached_path.parent.mkdir(parents=True, exist_ok=True)
+    cached_path.write_text("cached", encoding="utf-8")
+
+    warnings: list[str] = []
+    fetched = fetch_stopwords(
+        ["http://example.com/seed"], cache_dir=cache_dir, warnings=warnings, refresh_cache=True
+    )
+
+    assert fetched == {"cached"}
+    assert any("cached content" in warning for warning in warnings)
+
+
+def test_stream_frequencies_matches_non_streaming(tmp_path: Path):
+    content = "Alpha beta beta\nGamma alpha"
+    path = tmp_path / "text.txt"
+    path.write_text(content, encoding="utf-8")
+
+    with path.open("r", encoding="utf-8") as stream:
+        streamed = stream_frequencies(stream, stopwords={"alpha"})
+
+    assert streamed == word_frequencies(content, stopwords={"alpha"})
+
+
+def test_stream_frequencies_supports_ngrams(tmp_path: Path):
+    content = "one two three\nfour"
+    path = tmp_path / "text.txt"
+    path.write_text(content, encoding="utf-8")
+
+    with path.open("r", encoding="utf-8") as stream:
+        grams = stream_frequencies(stream, n=2, stopwords={"two"})
+
+    assert grams == {"one three": 1, "three four": 1}

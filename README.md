@@ -79,6 +79,19 @@ hlan-text --ngrams 3 --stopword and --stopword the "a quick test phrase"
 # Load stopwords from files/directories and stem variants together
 hlan-text --stopword-file config/stopwords.txt --stopword-dir config/lists --stem "Walking walked walks"
 
+# Cache stopwords downloaded from URLs and force a refresh when needed
+hlan-text --stopword-url https://example.com/stop.txt --stopword-cache-dir .cache/stopwords --refresh-stopword-cache "alpha beta"
+
+# Process a large file in streaming mode to keep memory steady
+hlan-text --stream --input-file ./data/large.txt --stopword-preset minimal --summary
+
+# Provide defaults via a TOML config file or the HLAN_CONFIG env var
+# config.toml:
+# [defaults]
+# stopword_preset = ["tech"]
+# summary = true
+hlan-text --config ./config.toml "API service architecture services"
+
 # Produce machine-readable output with metadata
 hlan-text --output json --include-metadata --summary --use-default-stopwords "alpha beta beta"
 

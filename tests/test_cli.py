@@ -291,6 +291,39 @@ def test_cli_structured_schema_and_metadata_order():
     assert meta_keys == list(cli.METADATA_FIELDS)
 
 
+def test_cli_describes_schema():
+    stdout = io.StringIO()
+
+    cli.run(["--describe-schema"], stdout=stdout)
+
+    lines = stdout.getvalue().strip().splitlines()
+    assert lines[0].startswith("schema_version\t")
+    assert "# data_fields" in lines
+    assert "# metadata_fields" in lines
+    assert lines[-1] == cli.METADATA_FIELDS[-1]
+
+
+def test_cli_lists_stopword_presets():
+    stdout = io.StringIO()
+
+    cli.run(["--list-stopword-presets"], stdout=stdout)
+
+    lines = stdout.getvalue().strip().splitlines()
+    assert lines[0] == "preset\tcount\tsample"
+    preset_names = [line.split("\t")[0] for line in lines[1:]]
+    assert "minimal" in preset_names and "tech" in preset_names and "finance" in preset_names
+
+
+def test_cli_writes_to_output_file(tmp_path: Path):
+    output_file = tmp_path / "frequencies.tsv"
+
+    cli.run(["--output", "tsv", "--output-file", str(output_file), "alpha beta beta"], stdout=io.StringIO())
+
+    content = output_file.read_text(encoding="utf-8").strip().splitlines()
+    assert content[0] == "section\ttoken\tcount"
+    assert any(line.startswith("frequency\tbeta\t2") for line in content)
+
+
 def test_cli_domain_stopword_presets():
     stdout = io.StringIO()
     cli.run(["--stopword-preset", "tech", "API service architecture services"], stdout=stdout)
@@ -320,3 +353,73 @@ def test_cli_verbose_emits_warnings_and_metadata(tmp_path: Path):
     stderr_val = stderr.getvalue().lower()
     assert "warning:" in stderr_val
     assert "metadata" in stderr_val
+
+
+def test_cli_loads_defaults_from_config(tmp_path: Path):
+    config = tmp_path / "config.toml"
+    cache_dir = tmp_path / "cache"
+    config.write_text(
+        """
+[defaults]
+summary = true
+quiet = true
+stopword = ["skip"]
+stopword_cache_dir = "{cache}"
+""".format(cache=cache_dir),
+        encoding="utf-8",
+    )
+
+    stdout = io.StringIO()
+    cli.run(["--config", str(config), "keep skip"], stdout=stdout)
+
+    lines = stdout.getvalue().strip().splitlines()
+    assert lines[0] == "# Summary"
+    assert any(line.startswith("keep\t1") for line in lines)
+
+
+def test_cli_config_env_fallback(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    config = tmp_path / "env-config.toml"
+    config.write_text("[defaults]\nstopword = [\"omit\"]\n", encoding="utf-8")
+    monkeypatch.setenv(cli.CONFIG_ENV_VAR, str(config))
+
+    stdout = io.StringIO()
+    cli.run(["omit keep"], stdout=stdout)
+
+    assert "omit" not in stdout.getvalue()
+
+
+def test_cli_stopword_cache_options_pass_through(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    captured: dict[str, object] = {}
+
+    def fake_fetch(urls, warnings=None, cache_dir=None, refresh_cache=False):  # noqa: ANN001
+        captured["cache_dir"] = cache_dir
+        captured["refresh_cache"] = refresh_cache
+        return set()
+
+    monkeypatch.setattr(cli, "fetch_stopwords", fake_fetch)
+
+    cli.run(
+        [
+            "--stopword-url",
+            "http://example.com/words.txt",
+            "--stopword-cache-dir",
+            str(tmp_path),
+            "--refresh-stopword-cache",
+            "alpha beta",
+        ],
+        stdout=io.StringIO(),
+    )
+
+    assert captured["cache_dir"] == tmp_path
+    assert captured["refresh_cache"] is True
+
+
+def test_cli_streams_input_for_large_files(tmp_path: Path):
+    path = tmp_path / "text.txt"
+    path.write_text("alpha beta beta\n" * 5, encoding="utf-8")
+
+    stdout = io.StringIO()
+    cli.run(["--stream", "--input-file", str(path)], stdout=stdout)
+
+    output = stdout.getvalue().strip().splitlines()
+    assert any(line == "beta\t10" for line in output)

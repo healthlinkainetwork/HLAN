@@ -27,10 +27,26 @@ hlan-text --output csv --use-default-stopwords --top 3 --input-file notes.txt
 hlan-text --output tsv --stopword-file config/stopwords.txt --stem --lemmatize "dogs and women running"
 
 # JSON with preset stopwords and downloadable lists
-hlan-text --output json --stopword-preset extended --stopword-url https://example.com/stop.txt "alpha and beta"
+hlan-text --output json --stopword-preset extended --stopword-url https://example.com/stop.txt --stopword-cache-dir .cache/stopwords "alpha and beta"
 
 # Domain-specific presets with enforced schemas
 hlan-text --output csv --stopword-preset tech --include-metadata "API service architecture services"
+
+# Inspect schema details or available stopword presets
+hlan-text --describe-schema
+hlan-text --list-stopword-presets
+
+# Write TSV to disk and keep stdout clean
+hlan-text --output tsv --output-file results.tsv --summary "alpha beta beta"
+
+# Process large files without loading everything into memory
+hlan-text --stream --input-file ./data/sample_corpus.txt --stopword-preset minimal --summary --output tsv
+
+# Apply defaults from a TOML config file
+# [defaults]
+# stopword_preset = ["tech"]
+# summary = true
+hlan-text --config ~/.config/hlan/config.toml "API service architecture services"
 ```
 
 Structured outputs include summary rows when `--summary` is provided and can

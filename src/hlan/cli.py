@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import io
+import os
 import sys
 from pathlib import Path
 from typing import Dict, List, TextIO, Tuple
+import tomllib
 
 from .text import (
     DEFAULT_STOPWORDS,
@@ -13,16 +16,21 @@ from .text import (
     fetch_stopwords,
     lemmatize_token,
     load_stopword_presets,
-    lemmatize_token,
     load_stopwords,
     ngram_frequencies,
+    stream_frequencies,
     stem_token,
     word_frequencies,
 )
 
 
+CONFIG_ENV_VAR = "HLAN_CONFIG"
+DEFAULT_CONFIG_PATH = Path.home() / ".config" / "hlan" / "config.toml"
+
 SCHEMA_FIELDS: Tuple[str, str, str] = ("section", "token", "count")
+SCHEMA_VERSION = "1.1"
 METADATA_FIELDS: Tuple[str, ...] = (
+    "schema_version",
     "input",
     "ngrams",
     "stem",
@@ -36,6 +44,10 @@ METADATA_FIELDS: Tuple[str, ...] = (
     "output_format",
     "tokens_total",
     "tokens_unique",
+    "stream",
+    "config_path",
+    "stopword_cache_dir",
+)
 )
 from typing import List, TextIO, Tuple
 
@@ -56,6 +68,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--input-file",
         type=Path,
         help="path to a UTF-8 text file to analyze",
+    )
+    parser.add_argument(
+        "--config",
+        type=Path,
+        help="path to a TOML config file providing default options",
+    )
+    parser.add_argument(
+        "--no-config",
+        action="store_true",
+        help="ignore config defaults even if a config file is present",
     )
     parser.add_argument(
         "--top",
@@ -102,10 +124,25 @@ def build_parser() -> argparse.ArgumentParser:
         help="choose a built-in stopword preset; can be repeated",
     )
     parser.add_argument(
+        "--list-stopword-presets",
+        action="store_true",
+        help="list available stopword presets and exit",
+    )
+    parser.add_argument(
         "--stopword-url",
         action="append",
         default=None,
         help="URL containing newline-delimited stopwords; can be repeated",
+    )
+    parser.add_argument(
+        "--stopword-cache-dir",
+        type=Path,
+        help="directory to cache fetched stopword URLs",
+    )
+    parser.add_argument(
+        "--refresh-stopword-cache",
+        action="store_true",
+        help="force refresh of cached stopword URLs",
     )
     parser.add_argument(
         "--use-default-stopwords",
@@ -123,10 +160,20 @@ def build_parser() -> argparse.ArgumentParser:
         help="apply lightweight lemmatization after stemming",
     )
     parser.add_argument(
+        "--stream",
+        action="store_true",
+        help="process input as a stream to reduce memory usage",
+    )
+    parser.add_argument(
         "--output",
         choices=["text", "tsv", "csv", "json"],
         default="text",
         help="select output format (text is tab-delimited)",
+    )
+    parser.add_argument(
+        "--output-file",
+        type=Path,
+        help="write output to a file instead of stdout",
     )
     parser.add_argument(
         "--include-metadata",
@@ -144,6 +191,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--verbose",
         action="store_true",
         help="emit extra context (metadata) to stderr for debugging",
+    )
+    parser.add_argument(
+        "--describe-schema",
+        action="store_true",
+        help="print structured output schema (fields + metadata order) and exit",
     )
     return parser
 
@@ -190,7 +242,14 @@ def _collect_stopwords(args: argparse.Namespace) -> Tuple[set[str], List[str], L
         stopwords.update(load_stopwords(args.stopword_dir, warnings=warnings))
         sources.extend(f"dir:{path}" for path in args.stopword_dir)
     if args.stopword_url:
-        stopwords.update(fetch_stopwords(args.stopword_url, warnings=warnings))
+        stopwords.update(
+            fetch_stopwords(
+                args.stopword_url,
+                warnings=warnings,
+                cache_dir=args.stopword_cache_dir,
+                refresh_cache=args.refresh_stopword_cache,
+            )
+        )
         sources.extend(f"url:{url}" for url in args.stopword_url)
 
     return stopwords, warnings, sources
@@ -216,6 +275,21 @@ def _compute_frequencies(
         )
 
     return freqs
+
+
+def _compute_streaming_frequencies(
+    stream: TextIO, args: argparse.Namespace, stopwords: set[str]
+) -> Dict[str, int]:
+    stemmer = stem_token if args.stem else None
+    lemmatizer = lemmatize_token if args.lemmatize else None
+
+    return stream_frequencies(
+        stream,
+        n=args.ngrams,
+        stopwords=stopwords,
+        stemmer=stemmer,
+        lemmatizer=lemmatizer,
+    )
 
 
 def _summary_rows(freqs: Dict[str, int], top: int | None) -> List[Tuple[str, str, int]]:
@@ -300,7 +374,8 @@ def _build_metadata(
     text_source: str,
     frequencies: Dict[str, int],
 ) -> Dict[str, object]:
-    return {
+    metadata_values: Dict[str, object] = {
+        "schema_version": SCHEMA_VERSION,
         "input": text_source,
         "ngrams": args.ngrams,
         "stem": bool(args.stem),
@@ -314,8 +389,97 @@ def _build_metadata(
         "output_format": args.output,
         "tokens_total": sum(frequencies.values()),
         "tokens_unique": len(frequencies),
+        "stream": bool(args.stream),
+        "config_path": str(args.config) if args.config else None,
+        "stopword_cache_dir": str(args.stopword_cache_dir) if args.stopword_cache_dir else None,
     }
     return {field: metadata_values[field] for field in METADATA_FIELDS}
+
+
+def _describe_schema(stdout: TextIO) -> None:
+    print(f"schema_version\t{SCHEMA_VERSION}", file=stdout)
+    print("# data_fields", file=stdout)
+    for field in SCHEMA_FIELDS:
+        print(field, file=stdout)
+    print("# metadata_fields", file=stdout)
+    for field in METADATA_FIELDS:
+        print(field, file=stdout)
+
+
+def _list_stopword_presets(stdout: TextIO) -> None:
+    print("preset\tcount\tsample", file=stdout)
+    for name in sorted(STOPWORD_PRESETS.keys()):
+        words = sorted(STOPWORD_PRESETS[name])
+        sample = ", ".join(words[:5])
+        print(f"{name}\t{len(words)}\t{sample}", file=stdout)
+
+
+def _parse_config(argv: List[str]) -> Tuple[Path | None, List[str]]:
+    config_parser = argparse.ArgumentParser(add_help=False)
+    config_parser.add_argument("--config", type=Path)
+    config_parser.add_argument("--no-config", action="store_true")
+    known, remaining = config_parser.parse_known_args(argv)
+
+    if known.no_config:
+        return None, remaining
+
+    env_path = os.environ.get(CONFIG_ENV_VAR)
+    default_path = DEFAULT_CONFIG_PATH if DEFAULT_CONFIG_PATH.exists() else None
+    chosen = known.config or (Path(env_path) if env_path else None) or default_path
+
+    return chosen, remaining
+
+
+def _coerce_config_defaults(raw_defaults: Dict[str, object]) -> Dict[str, object]:
+    coerced: Dict[str, object] = {}
+
+    def listify(value: object) -> list:
+        if value is None:
+            return []
+        if isinstance(value, list):
+            return value
+        return [value]
+
+    coercers = {
+        "input_file": Path,
+        "output_file": Path,
+        "stopword_file": lambda value: [Path(v) for v in listify(value)],
+        "stopword_dir": lambda value: [Path(v) for v in listify(value)],
+        "stopword_url": listify,
+        "stopword": listify,
+        "stopword_preset": listify,
+        "stopword_cache_dir": Path,
+    }
+
+    for key, value in raw_defaults.items():
+        if key in coercers:
+            coerced[key] = coercers[key](value)
+        else:
+            coerced[key] = value
+
+    return coerced
+
+
+def _load_config_defaults(path: Path | None, warnings: List[str]) -> Dict[str, object]:
+    if path is None:
+        return {}
+
+    if not path.exists():
+        warnings.append(f"Config file '{path}' not found; ignoring defaults.")
+        return {}
+
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except Exception as exc:  # pragma: no cover - defensive
+        warnings.append(f"Failed to parse config file '{path}': {exc}")
+        return {}
+
+    defaults = data.get("defaults", {}) if isinstance(data, dict) else {}
+    if not isinstance(defaults, dict):
+        warnings.append("Config file defaults must be a table/dictionary; ignoring.")
+        return {}
+
+    return _coerce_config_defaults(defaults)
 
 
 def run(
@@ -330,8 +494,23 @@ def run(
     stdout = stdout if stdout is not None else sys.stdout
     stderr = stderr if stderr is not None else sys.stderr
 
+    config_path, remaining = _parse_config(argv)
+    config_warnings: List[str] = []
+    config_defaults = _load_config_defaults(config_path, config_warnings)
+
     parser = build_parser()
-    args = parser.parse_args(argv)
+    parser.set_defaults(**config_defaults)
+    if config_path:
+        parser.set_defaults(config=config_path)
+
+    args = parser.parse_args(remaining)
+
+    if args.describe_schema:
+        _describe_schema(stdout)
+        return
+    if args.list_stopword_presets:
+        _list_stopword_presets(stdout)
+        return
 
     if args.top is not None and args.top <= 0:
         raise SystemExit("--top must be a positive integer")

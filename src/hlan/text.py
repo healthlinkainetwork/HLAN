@@ -6,18 +6,21 @@ project can focus on higher-level analysis.
 
 from __future__ import annotations
 
+import hashlib
 import re
-from collections import Counter
+from collections import Counter, deque
 from pathlib import Path
 from typing import Callable, Dict, Iterable, List, Sequence, Set
-from typing import Dict, List
+
+from urllib import request
+from urllib.parse import urlparse
 
 
 _WHITESPACE_RE = re.compile(r"\s+")
 _WORD_RE = re.compile(r"[\w']+")
 
-# Small built-in set of common English stopwords to avoid pulling in external
-# dependencies for now. The list can be expanded as needs become clearer.
+# Small built-in sets of common English stopwords to avoid pulling in external
+# dependencies for now. The presets can be expanded as needs become clearer.
 DEFAULT_STOPWORDS = {
     "a",
     "an",
@@ -348,24 +351,50 @@ def load_stopwords(paths: Sequence[str | Path], warnings: List[str] | None = Non
     return collected
 
 
-def fetch_stopwords(urls: Sequence[str], warnings: List[str] | None = None) -> Set[str]:
-    """Fetch stopword lists from URLs.
+def fetch_stopwords(
+    urls: Sequence[str],
+    warnings: List[str] | None = None,
+    cache_dir: Path | str | None = None,
+    refresh_cache: bool = False,
+) -> Set[str]:
+    """Fetch stopword lists from URLs with optional caching.
 
     The URLs are expected to return newline-delimited stopwords. Failures add a
     warning and continue so CLI users see feedback but still receive results
-    from other sources.
+    from other sources. When ``cache_dir`` is provided, results are cached by
+    URL and reused unless ``refresh_cache`` is set.
     """
 
     warnings = warnings if warnings is not None else []
     collected: set[str] = set()
+    cache_root = Path(cache_dir) if cache_dir else None
 
     for url in urls:
-        try:
-            with request.urlopen(url, timeout=5) as response:  # nosec B310
-                content = response.read().decode("utf-8")
-        except Exception as exc:  # pragma: no cover - exercised via tests
-            warnings.append(f"Failed to fetch stopwords from '{url}': {exc}")
+        cache_path: Path | None = _cache_path_for_url(url, cache_root) if cache_root else None
+        cached_content: str | None = None
+        if cache_path and cache_path.exists():
+            cached_content = cache_path.read_text(encoding="utf-8")
+
+        fetched_content: str | None = None
+        if cached_content is None or refresh_cache:
+            try:
+                with request.urlopen(url, timeout=5) as response:  # nosec B310
+                    fetched_content = response.read().decode("utf-8")
+            except Exception as exc:  # pragma: no cover - exercised via tests
+                if cached_content is None:
+                    warnings.append(f"Failed to fetch stopwords from '{url}': {exc}")
+                else:
+                    warnings.append(
+                        f"Failed to refresh stopwords from '{url}', using cached content instead: {exc}"
+                    )
+
+        content = fetched_content or cached_content
+        if content is None:
             continue
+
+        if fetched_content is not None and cache_path:
+            cache_path.parent.mkdir(parents=True, exist_ok=True)
+            cache_path.write_text(fetched_content, encoding="utf-8")
 
         words = {line.strip().lower() for line in content.splitlines() if line.strip()}
         if not words:
@@ -373,6 +402,56 @@ def fetch_stopwords(urls: Sequence[str], warnings: List[str] | None = None) -> S
         collected.update(words)
 
     return collected
+
+
+def stream_frequencies(
+    lines: Iterable[str],
+    n: int = 1,
+    stopwords: Iterable[str] | None = None,
+    stemmer: Callable[[str], str] | None = None,
+    lemmatizer: Callable[[str], str] | None = None,
+) -> Dict[str, int]:
+    """Count token or n-gram frequencies from a streaming text source.
+
+    This helper avoids loading the entire text into memory and supports the
+    same stopword, stemming, and lemmatization pipeline as the non-streaming
+    helpers.
+    """
+
+    if n <= 0:
+        raise ValueError("n must be a positive integer")
+
+    stopword_set = {word.lower() for word in stopwords} if stopwords else set()
+    stemmer = stemmer or (lambda token: token)
+    lemmatizer = lemmatizer or (lambda token: token)
+
+    counter: Counter[str] = Counter()
+    window: deque[str] = deque(maxlen=n) if n > 1 else deque()
+
+    for line in lines:
+        tokens = tokenize_words(line)
+        for token in tokens:
+            if stopword_set and token.lower() in stopword_set:
+                continue
+
+            stemmed = stemmer(token) if stemmer else token
+            lemma = lemmatizer(stemmed) if lemmatizer else stemmed
+
+            if n == 1:
+                counter[lemma] += 1
+            else:
+                window.append(lemma)
+                if len(window) == n:
+                    counter[" ".join(window)] += 1
+
+    return dict(counter)
+
+
+def _cache_path_for_url(url: str, cache_root: Path) -> Path:
+    parsed = urlparse(url)
+    digest = hashlib.sha256(url.encode("utf-8")).hexdigest()[:16]
+    basename = Path(parsed.path).name or "stopwords"
+    return cache_root / f"{basename}-{digest}.txt"
 
 
 def _load_stopword_directory(path: Path, warnings: List[str]) -> Set[str]:
