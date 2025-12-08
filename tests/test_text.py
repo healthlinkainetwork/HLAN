@@ -10,6 +10,7 @@ from hlan.text import (
     fetch_stopwords,
     filter_stopwords,
     load_stopword_presets,
+    filter_stopwords,
     load_stopwords,
     lemmatize_token,
     lemmatize_tokens,
@@ -22,6 +23,9 @@ from hlan.text import (
     tokenize_words,
     word_frequencies,
 )
+import pytest
+
+from hlan.text import normalize_whitespace, tokenize_words, word_frequencies
 
 
 @pytest.mark.parametrize(
@@ -174,6 +178,11 @@ def test_lemmatize_tokens_handles_irregulars_and_plurals():
         "technology",
         "go",
     ]
+def test_lemmatize_tokens_handles_irregulars_and_plurals():
+    tokens = ["Mice", "stories", "knives", "trains"]
+    lemmas = lemmatize_tokens(tokens)
+
+    assert lemmas == ["mouse", "story", "knife", "train"]
 
 
 def test_word_frequencies_supports_lemmatization():

@@ -535,6 +535,7 @@ def word_frequencies(
     stemmer: Callable[[str], str] | None = None,
     lemmatizer: Callable[[str], str] | None = None,
 ) -> Dict[str, int]:
+def word_frequencies(text: str) -> Dict[str, int]:
     """Calculate word frequencies for the supplied text.
 
     Args:
@@ -602,3 +603,4 @@ def ngram_frequencies(
     transformed = lemmatize_tokens(stemmed, lemmatizer) if lemmatizer else stemmed
     grams = ngram_tokens(transformed, n)
     return dict(Counter(grams))
+    return dict(Counter(tokens))

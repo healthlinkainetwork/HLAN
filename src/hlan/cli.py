@@ -48,6 +48,10 @@ METADATA_FIELDS: Tuple[str, ...] = (
     "config_path",
     "stopword_cache_dir",
 )
+)
+from typing import List, TextIO, Tuple
+
+from .text import word_frequencies
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -202,14 +206,15 @@ def _load_text(args: argparse.Namespace, stdin: TextIO) -> Tuple[str, str]:
     if args.text is not None:
         return args.text, "argument"
     return stdin.read(), "stdin"
+    return parser
 
 
-def _load_stream(args: argparse.Namespace, stdin: TextIO) -> Tuple[TextIO, str]:
+def _load_text(args: argparse.Namespace, stdin: TextIO) -> str:
     if args.input_file:
-        return args.input_file.open("r", encoding="utf-8"), f"file:{args.input_file}"
+        return args.input_file.read_text(encoding="utf-8")
     if args.text is not None:
-        return io.StringIO(args.text), "argument"
-    return stdin, "stdin"
+        return args.text
+    return stdin.read()
 
 
 def _sorted_frequencies(freqs: dict[str, int]) -> List[Tuple[str, int]]:
@@ -316,9 +321,9 @@ def _print_summary(freqs: Dict[str, int], top: int | None, stdout: TextIO) -> No
 
 
 def _emit_table(rows: List[Tuple[str, str, str]], stdout: TextIO, delimiter: str) -> None:
-    print(delimiter.join(SCHEMA_FIELDS), file=stdout)
+    print(f"section{delimiter}token{delimiter}count", file=stdout)
     for section, token, value in rows:
-        print(delimiter.join((section, token, value)), file=stdout)
+        print(f"{section}{delimiter}{token}{delimiter}{value}", file=stdout)
 
 
 def _emit_json(
@@ -330,11 +335,11 @@ def _emit_json(
     import json
 
     summary = [
-        {SCHEMA_FIELDS[0]: section, SCHEMA_FIELDS[1]: token, SCHEMA_FIELDS[2]: count}
+        {"section": section, "token": token, "count": count}
         for section, token, count in summary_rows
     ]
     freqs = [
-        {SCHEMA_FIELDS[0]: section, SCHEMA_FIELDS[1]: token, SCHEMA_FIELDS[2]: count}
+        {"section": section, "token": token, "count": count}
         for section, token, count in frequency_rows
     ]
 
@@ -347,7 +352,7 @@ def _emit_json(
 
 
 def _metadata_rows(metadata: Dict[str, object]) -> List[Tuple[str, str, str]]:
-    return [("meta", key, str(metadata[key])) for key in METADATA_FIELDS]
+    return [("meta", key, str(value)) for key, value in metadata.items()]
 
 
 def _format_summary_rows(rows: List[Tuple[str, str, int]]) -> List[Tuple[str, str, str]]:
@@ -512,72 +517,46 @@ def run(
     if args.ngrams <= 0:
         raise SystemExit("--ngrams must be a positive integer")
 
-    output_stream = stdout
-    file_handle: TextIO | None = None
-    if args.output_file:
-        file_handle = args.output_file.open("w", encoding="utf-8")
-        output_stream = file_handle
+    text, text_source = _load_text(args, stdin)
+    stopwords, stopword_warnings, stopword_sources = _collect_stopwords(args)
+    for warning in stopword_warnings:
+        print(f"warning: {warning}", file=stderr)
 
-    try:
-        text_stream: TextIO | None = None
-        if args.stream:
-            text_stream, text_source = _load_stream(args, stdin)
-        else:
-            text, text_source = _load_text(args, stdin)
-            text_stream = None
-        stopwords, stopword_warnings, stopword_sources = _collect_stopwords(args)
-        if not args.quiet:
-            for warning in [*config_warnings, *stopword_warnings]:
-                print(f"warning: {warning}", file=stderr)
+    raw_frequencies = _compute_frequencies(text, args, stopwords)
+    frequencies = _sorted_frequencies(raw_frequencies)
 
-        if args.stream:
-            raw_frequencies = _compute_streaming_frequencies(text_stream, args, stopwords)
-        else:
-            raw_frequencies = _compute_frequencies(text, args, stopwords)
-        frequencies = _sorted_frequencies(raw_frequencies)
+    text = _load_text(args, stdin)
+    frequencies = _sorted_frequencies(word_frequencies(text))
 
-        if args.top:
-            frequencies = frequencies[: args.top]
+    if args.top:
+        frequencies = frequencies[: args.top]
 
-        summary_rows: List[Tuple[str, str, int]] = []
+    summary_rows: List[Tuple[str, str, int]] = []
+    if args.summary:
+        summary_rows = _summary_rows(raw_frequencies, args.top)
+
+    frequency_rows = _frequency_rows(frequencies)
+    metadata = None
+    if args.include_metadata and args.output != "text":
+        metadata = _build_metadata(args, stopwords, stopword_sources, text_source, raw_frequencies)
+
+    if args.output == "json":
+        _emit_json(summary_rows, frequency_rows, metadata, stdout)
+    elif args.output in {"csv", "tsv"}:
+        delimiter = "," if args.output == "csv" else "\t"
+        table_rows: List[Tuple[str, str, str]] = []
+        if metadata:
+            table_rows.extend(_metadata_rows(metadata))
+        table_rows.extend(_format_summary_rows(summary_rows))
+        table_rows.extend(_format_frequency_rows(frequency_rows))
+        _emit_table(table_rows, stdout, delimiter)
+    else:
         if args.summary:
-            summary_rows = _summary_rows(raw_frequencies, args.top)
-
-        frequency_rows = _frequency_rows(frequencies)
-        metadata = None
-        if args.include_metadata:
-            metadata = _build_metadata(args, stopwords, stopword_sources, text_source, raw_frequencies)
-            if args.output == "text" and not args.quiet:
-                print(
-                    "warning: metadata is only attached to JSON/CSV/TSV outputs; text output will omit it",
-                    file=stderr,
-                )
-
-        if args.verbose and metadata:
-            print(f"metadata: {metadata}", file=stderr)
-
-        if args.output == "json":
-            _emit_json(
-                summary_rows, frequency_rows, metadata if args.include_metadata else None, output_stream
-            )
-        elif args.output in {"csv", "tsv"}:
-            delimiter = "," if args.output == "csv" else "\t"
-            table_rows: List[Tuple[str, str, str]] = []
-            if metadata and args.include_metadata:
-                table_rows.extend(_metadata_rows(metadata))
-            table_rows.extend(_format_summary_rows(summary_rows))
-            table_rows.extend(_format_frequency_rows(frequency_rows))
-            _emit_table(table_rows, output_stream, delimiter)
-        else:
-            if args.summary:
-                _print_summary(raw_frequencies, args.top, output_stream)
-            for word, count in frequencies:
-                print(f"{word}\t{count}", file=output_stream)
-    finally:
-        if file_handle:
-            file_handle.close()
-        if args.stream and text_stream not in {None, stdin}:
-            text_stream.close()
+            _print_summary(raw_frequencies, args.top, stdout)
+        for word, count in frequencies:
+            print(f"{word}\t{count}", file=stdout)
+    for word, count in frequencies:
+        print(f"{word}\t{count}", file=stdout)
 
 
 def main() -> None:

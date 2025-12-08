@@ -8,6 +8,9 @@ Starter scaffold for the HLAN project.
 - `text.py`: text normalization, tokenization, stopword filtering (including loaders for files/directories with warnings), lightweight stemming/lemmatization, and word/n-gram frequency helpers.
 - `tests/`: automated tests using pytest.
 - `docs/`: project documentation and planning notes.
+  - `core.py`: simple example function to ensure the toolchain works.
+- `tests/`: automated tests using pytest.
+- `docs/`: place project documentation and planning notes here.
 
 ## Getting started (step-by-step)
 1. **Create a virtual environment**
@@ -28,6 +31,12 @@ Starter scaffold for the HLAN project.
 3. **Run the test suite to verify the setup**
    ```bash
    python -m pytest
+   ```bash
+   pip install -e .[dev]
+   ```
+3. **Run the test suite to verify the setup**
+   ```bash
+   pytest
    ```
 4. **Begin development**
    - Add modules under `src/hlan/`.
@@ -40,12 +49,15 @@ Starter scaffold for the HLAN project.
 - `filter_stopwords(tokens, stopwords)`: remove stopwords from a token list.
 - `load_stopwords(paths, warnings=None)`: read newline-delimited stopword lists from files or directories (with warnings for missing or empty files).
 - `load_stopword_presets(names, warnings=None)`: pull built-in presets (`minimal`, `extended`, `tech`, `finance`, `healthcare`) and aggregate them with optional warnings for unknown names.
-- `fetch_stopwords(urls, warnings=None, cache_dir=None, refresh_cache=False)`: fetch newline-delimited stopword lists from URLs (e.g., internal mirrors) with optional caching and refresh controls.
+- `fetch_stopwords(urls, warnings=None)`: fetch newline-delimited stopword lists from URLs (e.g., internal mirrors).
 - `word_frequencies(text, stopwords=None, stemmer=None, lemmatizer=None)`: token frequency counts with optional stopword removal and stemming/lemmatization.
 - `ngram_frequencies(text, n, stopwords=None, stemmer=None, lemmatizer=None)`: generate n-gram counts after optional stopword filtering and stemming/lemmatization.
-- `stream_frequencies(lines, n=1, stopwords=None, stemmer=None, lemmatizer=None)`: streaming-friendly frequency counts without loading entire texts into memory.
 - `summarize_text(text, top=N, stopwords=None, stemmer=None, lemmatizer=None)`: quick counts of total, unique, and top tokens.
-- CLI: `hlan-text` console script for quick frequency checks, summaries, n-grams, stemming/lemmatization, stopword management (presets, URLs, files/dirs, URLs with caching), quiet/verbose control, schema-aware structured outputs (text, TSV/CSV, JSON with optional metadata), stopword preset listing, schema descriptions, optional output-to-file support, streaming mode, and config-driven defaults.
+- CLI: `hlan-text` console script for quick frequency checks, summaries, n-grams, stemming/lemmatization, stopword management (presets, URLs, files/dirs), quiet/verbose control, and multiple output formats (text, TSV/CSV, JSON with optional metadata).
+- `word_frequencies(text, stopwords=None, stemmer=None, lemmatizer=None)`: token frequency counts with optional stopword removal and stemming/lemmatization.
+- `ngram_frequencies(text, n, stopwords=None, stemmer=None, lemmatizer=None)`: generate n-gram counts after optional stopword filtering and stemming/lemmatization.
+- `summarize_text(text, top=N, stopwords=None, stemmer=None, lemmatizer=None)`: quick counts of total, unique, and top tokens.
+- CLI: `hlan-text` console script for quick frequency checks, summaries, n-grams, stemming/lemmatization, stopword management, and multiple output formats (text, TSV/CSV, JSON with optional metadata).
 
 ### CLI usage
 The console entry point becomes available after installing the package (for
@@ -88,18 +100,23 @@ hlan-text --stem --lemmatize --output tsv "men and women running"
 
 # Skip domain-specific stopwords with built-in presets and export metadata
 hlan-text --stopword-preset tech --output json --include-metadata "API service architecture services"
-
-# Inspect schema and presets without analyzing text
-hlan-text --describe-schema
-hlan-text --list-stopword-presets
-
-# Write results to a file instead of stdout
-hlan-text --output tsv --output-file results.tsv --summary "alpha beta beta"
 ```
 
-Config defaults load from (in order): `--config`, the `HLAN_CONFIG` environment variable, or `~/.config/hlan/config.toml` when present.
+## Next steps
+- Add optional caching for fetched stopword URLs and document refresh guidance.
+- Explore TF/IDF-style weighting or normalization for frequencies alongside the raw counts.
+- Provide configuration files or environment variable support to reuse complex CLI option sets.
+- Profile and optimize n-gram generation for larger corpora beyond the sample benchmark.
+- Add language-aware stopword/lemmatization hooks while keeping the dependency footprint low.
+```
 
 ## Next steps
-- Expand schema/versioning docs with backward-compatibility guidance for downstream consumers.
-- Add preset download validation (e.g., checksums or ETags) to harden cached stopword updates.
-- Offer richer config-file samples (per-environment defaults) and error surfacing for malformed settings.
+- Explore configurable stopword presets and downloadable lists for common domains.
+- Add schema docs and stricter validation for JSON/CSV/TSV outputs (field types, ordering guarantees).
+- Expand lemmatization coverage with more irregulars while keeping dependencies minimal.
+- Introduce optional quiet/verbose flags to manage warning visibility in scripts.
+- Add performance benchmarks for tokenization/analysis on larger corpora to guide future optimizations.
+## Next steps
+- Replace the placeholder `hello` helper with real functionality.
+- Add documentation in `docs/` describing goals, architecture, and requirements.
+- Set up continuous integration once the project scope is clearer.

@@ -9,6 +9,7 @@ from .text import (
     fetch_stopwords,
     filter_stopwords,
     load_stopword_presets,
+    filter_stopwords,
     load_stopwords,
     lemmatize_token,
     lemmatize_tokens,
@@ -30,6 +31,7 @@ __all__ = [
     "fetch_stopwords",
     "filter_stopwords",
     "load_stopword_presets",
+    "filter_stopwords",
     "load_stopwords",
     "lemmatize_token",
     "lemmatize_tokens",
@@ -41,3 +43,5 @@ __all__ = [
     "tokenize_words",
     "word_frequencies",
 ]
+__all__ = ["__version__"]
+__version__ = "0.1.0"
